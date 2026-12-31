@@ -78,7 +78,7 @@ func main() {
 		panic(err)
 	}
 	//Set to "DEBUG" to see group IDs (1234..@g.us)
-	clientLog := waLog.Stdout("Client", "ERROR", false)
+	clientLog := waLog.Stdout("Client", "DEBUG", false)
 	client := whatsmeow.NewClient(deviceStore, clientLog)
 	client.AddEventHandler(eventHandler)
 

@@ -7,6 +7,7 @@
 package whatsmeow
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -49,8 +50,15 @@ func (cli *Client) DownloadToFile(ctx context.Context, msg DownloadableMessage, 
 	if len(msg.GetDirectPath()) == 0 {
 		return ErrNoURLPresent
 	}
+	encSHA256 := msg.GetFileEncSHA256()
+	mediaKey := msg.GetMediaKey()
+	// TODO more proper check for unencrypted media? (also Download)
+	if encSHA256 == nil || bytes.Equal(encSHA256, msg.GetFileSHA256()) {
+		encSHA256 = nil
+		mediaKey = nil
+	}
 	return cli.DownloadMediaWithPathToFile(
-		ctx, msg.GetDirectPath(), msg.GetFileEncSHA256(), msg.GetFileSHA256(), msg.GetMediaKey(),
+		ctx, msg.GetDirectPath(), encSHA256, msg.GetFileSHA256(), mediaKey,
 		mediaType, mediaTypeToMMSType[mediaType], false, file,
 	)
 }
@@ -99,6 +107,8 @@ func (cli *Client) DownloadMediaWithPathToFile(
 		err = cli.downloadAndDecryptToFile(ctx, mediaURL, mediaKey, mediaType, encFileHash, fileHash, file)
 		if err == nil ||
 			errors.Is(err, ErrInvalidMediaSHA256) ||
+			errors.Is(err, ErrInvalidMediaEncSHA256) ||
+			errors.Is(err, ErrInvalidMediaHMAC) ||
 			errors.Is(err, ErrMediaDownloadFailedWith403) ||
 			errors.Is(err, ErrMediaDownloadFailedWith404) ||
 			errors.Is(err, ErrMediaDownloadFailedWith410) ||
@@ -155,7 +165,7 @@ func (cli *Client) downloadAndDecryptToFile(
 }
 
 func (cli *Client) downloadPossiblyEncryptedMediaWithRetriesToFile(ctx context.Context, url string, checksum []byte, file File) (mac []byte, err error) {
-	for retryNum := 0; retryNum < 5; retryNum++ {
+	for retryNum := range 5 {
 		if checksum == nil {
 			_, _, err = cli.downloadMediaToFile(ctx, url, file)
 		} else {
@@ -165,8 +175,7 @@ func (cli *Client) downloadPossiblyEncryptedMediaWithRetriesToFile(ctx context.C
 			return
 		}
 		retryDuration := time.Duration(retryNum+1) * time.Second
-		var httpErr DownloadHTTPError
-		if errors.As(err, &httpErr) {
+		if httpErr, ok := errors.AsType[DownloadHTTPError](err); ok {
 			retryDuration = retryafter.Parse(httpErr.Response.Header.Get("Retry-After"), retryDuration)
 		}
 		cli.Log.Warnf("Failed to download media due to network error: %v, retrying in %s...", err, retryDuration)

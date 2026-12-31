@@ -70,13 +70,22 @@ const (
 	EditTypeFirst BotEditType = "first"
 	EditTypeInner BotEditType = "inner"
 	EditTypeLast  BotEditType = "last"
+	EditTypeFull  BotEditType = "full"
 )
 
-// MsgBotInfo targets <bot>
 type MsgBotInfo struct {
 	EditType              BotEditType
 	EditTargetID          MessageID
 	EditSenderTimestampMS time.Time
+
+	// For messages sent to bots
+	ClientThreadID string
+}
+
+type ScheduledMessageMeta struct {
+	ScheduledTimestamp time.Time
+	RevealKeyID        string
+	RevealKey          []byte
 }
 
 // MsgMetaInfo targets <meta>
@@ -90,6 +99,8 @@ type MsgMetaInfo struct {
 
 	ThreadMessageID        MessageID
 	ThreadMessageSenderJID JID
+
+	ScheduledMessage *ScheduledMessageMeta
 }
 
 // MessageInfo contains metadata about an incoming message.
@@ -107,6 +118,8 @@ type MessageInfo struct {
 
 	MsgBotInfo  MsgBotInfo
 	MsgMetaInfo MsgMetaInfo
+
+	StanzaTag string // message for normal messages, status for newsletters and status broadcasts, appdata for some other things
 
 	VerifiedName   *VerifiedName
 	DeviceSentMeta *DeviceSentMeta // Metadata for direct messages sent from another one of the user's own devices.

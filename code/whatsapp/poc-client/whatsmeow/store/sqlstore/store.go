@@ -410,7 +410,7 @@ const (
 		INSERT INTO whatsmeow_sender_keys (our_jid, chat_id, sender_id, sender_key) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (our_jid, chat_id, sender_id) DO UPDATE SET sender_key=excluded.sender_key
 	`
-	deleteSenderKeyQuery = `DELETE FROM whatsmeow_sender_keys WHERE our_jid=$1 AND chat_id=$2 AND sender_id=$3`
+		deleteSenderKeyQuery = `DELETE FROM whatsmeow_sender_keys WHERE our_jid=$1 AND chat_id=$2 AND sender_id=$3`
 )
 
 // DeleteSenderKey removes the stored sender key for a specific chat and sender device.
@@ -690,6 +690,8 @@ func (s *SQLStore) PutAllContactNames(ctx context.Context, contacts []store.Cont
 		return nil
 	}
 	origLen := len(contacts)
+	// Deduplication keeps the first entry, but the last one is the newest
+	slices.Reverse(contacts)
 	contacts = exslices.DeduplicateUnsortedOverwriteFunc(contacts, func(t store.ContactEntry) types.JID {
 		return t.JID
 	})
@@ -852,6 +854,19 @@ func (s *SQLStore) PutArchived(ctx context.Context, chat types.JID, archived boo
 	return err
 }
 
+func (s *SQLStore) PutWASARootSecretID(ctx context.Context, chat types.JID, id types.MessageID) error {
+	_, err := s.db.Exec(ctx, fmt.Sprintf(putChatSettingQuery, "wasa_root_secret_id"), s.JID, chat, id)
+	return err
+}
+
+func (s *SQLStore) GetWASARootSecretID(ctx context.Context, chat types.JID) (id types.MessageID, err error) {
+	err = s.db.QueryRow(ctx, `SELECT wasa_root_secret_id FROM whatsmeow_chat_settings WHERE our_jid=$1 AND chat_jid=$2`, s.JID, chat).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return
+}
+
 func (s *SQLStore) GetChatSettings(ctx context.Context, chat types.JID) (settings types.LocalChatSettings, err error) {
 	var mutedUntil int64
 	err = s.db.QueryRow(ctx, getChatSettingsQuery, s.JID, chat).Scan(&mutedUntil, &settings.Pinned, &settings.Archived)
@@ -903,6 +918,9 @@ func (s *SQLStore) PutMessageSecrets(ctx context.Context, inserts []store.Messag
 	}
 	return s.db.DoTxn(ctx, nil, func(ctx context.Context) error {
 		for _, insert := range inserts {
+			if insert.Chat.IsEmpty() || insert.Sender.IsEmpty() || insert.ID == "" || len(insert.Secret) == 0 {
+				continue
+			}
 			_, err = s.db.Exec(ctx, putMsgSecret, s.JID, insert.Chat.ToNonAD(), insert.Sender.ToNonAD(), insert.ID, insert.Secret)
 			if err != nil {
 				return err
@@ -1046,7 +1064,7 @@ const (
 		UPDATE whatsmeow_event_buffer SET plaintext = NULL WHERE our_jid = $1 AND ciphertext_hash = $2
 	`
 	deleteOldBufferedHashesQuery = `
-		DELETE FROM whatsmeow_event_buffer WHERE insert_timestamp < $1
+		DELETE FROM whatsmeow_event_buffer WHERE our_jid = $1 AND insert_timestamp < $2
 	`
 )
 
@@ -1082,7 +1100,7 @@ func (s *SQLStore) ClearBufferedEventPlaintext(ctx context.Context, ciphertextHa
 func (s *SQLStore) DeleteOldBufferedHashes(ctx context.Context) error {
 	// The WhatsApp servers only buffer events for 14 days,
 	// so we can safely delete anything older than that.
-	_, err := s.db.Exec(ctx, deleteOldBufferedHashesQuery, time.Now().Add(-14*24*time.Hour).UnixMilli())
+	_, err := s.db.Exec(ctx, deleteOldBufferedHashesQuery, s.JID, time.Now().Add(-14*24*time.Hour).UnixMilli())
 	return err
 }
 
