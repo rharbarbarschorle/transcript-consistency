@@ -1,5 +1,7 @@
 # Send and Pretend: Exploiting Transcript Consistency Issues in End-to-End Encrypted Group Chats
 
+**IMPORTANT**: This is a fork of the original project `sbaresearch/transcript-consistency` (forked on the 31.12.2026). This fork fixes the poc-client for whatsapp by using an updated whatsmeow library. The whatsmeow library changes frequently and older versions of it may fail authentication because of an outdated client ("err-client-outdated"). The fork therefore only affects `transcript-consistency/code/whatsapp/`. This fork is for educational purposes only.
+
 This is the GitHub repository for the artifacts of the paper [Send and Pretend: Exploiting Transcript Consistency Issues in End-to-End Encrypted Group Chats](./paper.pdf).
 It contains proof-of-concept clients for reproducing
 transcript-consistency issues in end-to-end encrypted group chats for
